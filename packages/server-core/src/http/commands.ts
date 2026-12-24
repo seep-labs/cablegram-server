@@ -320,10 +320,20 @@ export function registerCommandRoutes(app: FastifyInstance, db: PGlite, live: Li
 
   const online: TvPresence = (deviceId) =>
     sockets.has(deviceId) || Date.now() - (polledAt.get(deviceId) ?? 0) < POLLED_ONLINE_MS;
+  const openWithoutRemote: TvPresence = (deviceId) => !online(deviceId) && (hintSockets.get(deviceId) ?? 0) > 0;
 
   // CAB-57: what each TV's player is doing, so the phone follows a title that ends, stops or is paused on the TV.
   // Kept in memory only: after a restart a TV reports again on its next change, and until then the phone sees
   // "unknown" and keeps what it had.
+  const subtitleSchema = z.object({
+    kind: z.enum(["cablegram", "embedded", "off"]),
+    id: z.string().min(1).max(100).nullable().optional(),
+    key: z.string().regex(/^[a-z0-9-]{1,16}:[1-9][0-9]?$/).nullable().optional(),
+    language: z.string().max(20).nullable().optional(),
+    label: z.string().max(120).nullable().optional(),
+    // False for picture captions (PGS, VobSub): their look cannot change, only their timing.
+    text: z.boolean().optional(),
+  });
   const playbackSchema = z.object({
     state: z.enum(["playing", "paused", "stopped"]),
     video_id: z.string().min(1).max(200).nullable().optional(),
@@ -331,6 +341,12 @@ export function registerCommandRoutes(app: FastifyInstance, db: PGlite, live: Li
     position_ms: z.number().int().min(0).max(1e10).optional(),
     // The TV's own volume (0-100), so the phone's slider can start from it.
     volume: z.number().int().min(0).max(100).optional(),
+    // The caption track on screen and the ones the TV can switch to, so the phone adjusts the right one and can pick
+    // another. `key` names a track inside the file for its saved timing fix; `delay_ms` is the shift the TV applies
+    // to it now.
+    subtitle: subtitleSchema.extend({ delay_ms: z.number().int().min(-1_200_000).max(1_200_000).optional() }).nullable().optional().catch(undefined),
+    // A value this server cannot read drops only that field: the rest of the report must still reach the phone.
+    subtitle_tracks: z.array(subtitleSchema.extend({ kind: z.enum(["cablegram", "embedded"]) })).max(40).optional().catch(undefined),
     // Increases with every report from one TV, so a report that arrives late cannot replace a newer one.
     seq: z.number().int().min(0),
   });
@@ -358,18 +374,20 @@ export function registerCommandRoutes(app: FastifyInstance, db: PGlite, live: Li
     const known = report?.household_id === auth.household_id ? report : undefined;
     return {
       device_id: deviceId,
-      online: online(deviceId),
+      // A browser TV (tv-web) holds a hints socket rather than a command socket; it is still open while paused.
+      online: online(deviceId) || openWithoutRemote(deviceId),
       state: known?.state ?? "unknown",
       video_id: known?.video_id ?? null,
       origin_id: known?.origin_id ?? null,
       position_ms: known?.position_ms ?? null,
       volume: known?.volume ?? null,
+      // Null from a TV that does not report its caption track yet.
+      subtitle: known?.subtitle ?? null,
+      subtitle_tracks: known?.subtitle_tracks ?? null,
       // Relative, so a phone with a skewed clock can still tell how fresh the report is.
       age_ms: known ? Date.now() - known.updated_at_ms : null,
     };
   });
-
-  const openWithoutRemote: TvPresence = (deviceId) => !online(deviceId) && (hintSockets.get(deviceId) ?? 0) > 0;
 
   return { online, openWithoutRemote };
 }

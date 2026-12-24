@@ -47,6 +47,7 @@ export const CORE_ROUTE_CHANGES: Record<string, RouteChanges> = {
   "POST /api/profiles": ["profiles"],
   "DELETE /api/profiles/:profileId": ["profiles"],
   "PATCH /api/profiles/:profileId/language": ["profiles"],
+  "PATCH /api/profiles/:profileId/subtitle-style": ["profiles"],
   "PUT /api/profiles/:profileId/my-list": ["catalog"],
   "PUT /api/profiles/:profileId/progress/:itemId": [],
   "POST /api/profiles/:profileId/unlock": [],

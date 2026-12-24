@@ -487,7 +487,19 @@ export async function reconcilePhoneSources(
         SET archive_state = 'archived', availability = 'unavailable'
       WHERE household_id = $1
         AND kind = 'phone_local'
-        AND (serving_device_id = $3::uuid OR ($3::uuid IS NULL AND serving_device_id IS NULL))
+        AND (
+          serving_device_id = $3::uuid
+          OR ($3::uuid IS NULL AND serving_device_id IS NULL)
+          -- Leftovers this phone now answers for: files from a revoked phone (it can never serve them again)
+          -- and from an earlier registration of this same phone. Another active phone's files are left alone.
+          OR ($3::uuid IS NOT NULL AND serving_device_id IN (
+            SELECT d.id FROM devices d
+             WHERE d.household_id = $1 AND d.kind = 'phone' AND d.id <> $3::uuid
+               AND (d.revoked_at IS NOT NULL
+                    OR (d.hardware_hash IS NOT NULL
+                        AND d.hardware_hash = (SELECT hardware_hash FROM devices WHERE id = $3::uuid)))
+          ))
+        )
         AND archive_state <> 'archived'
         AND COALESCE(stable_source_key, phone_location, source_fingerprint) IS NOT NULL
         AND NOT (
