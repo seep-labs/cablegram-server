@@ -12,7 +12,7 @@ Each component is licensed under the terms described below.
 | `@fastify/forwarded` | `3.0.2` | MIT | [Repository](https://github.com/fastify/forwarded) |
 | `@fastify/merge-json-schemas` | `0.2.1` | MIT | [Repository](https://github.com/fastify/merge-json-schemas) |
 | `@fastify/proxy-addr` | `5.1.0` | MIT | [Repository](https://github.com/fastify/proxy-addr) |
-| `@fastify/websocket` | `11.3.1` | MIT | [Repository](https://github.com/fastify/fastify-websocket) |
+| `@fastify/websocket` | `11.3.8` | MIT | [Repository](https://github.com/fastify/fastify-websocket) |
 | `@pinojs/redact` | `0.4.0` | MIT | [Repository](https://github.com/pinojs/redact) |
 | `abstract-logging` | `2.0.1` | MIT | [Repository](https://github.com/jsumners/abstract-logging) |
 | `ajv` | `8.20.0` | MIT | [Repository](ajv-validator/ajv) |
@@ -66,8 +66,8 @@ Each component is licensed under the terms described below.
 | `toad-cache` | `3.7.4` | MIT | [Repository](https://github.com/kibertoad/toad-cache) |
 | `util-deprecate` | `1.0.2` | MIT | [Repository](git://github.com/TooTallNate/util-deprecate) |
 | `wrappy` | `1.0.2` | ISC | [Repository](https://github.com/npm/wrappy) |
-| `ws` | `8.21.3` | MIT | [Repository](https://github.com/websockets/ws) |
-| `zod` | `4.6.5` | MIT | [Repository](https://github.com/colinhacks/zod) |
+| `ws` | `8.23.4` | MIT | [Repository](https://github.com/websockets/ws) |
+| `zod` | `4.6.7` | MIT | [Repository](https://github.com/colinhacks/zod) |
 
 ---
 
@@ -428,7 +428,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### `@fastify/websocket` (version 11.3.1) - MIT
+### `@fastify/websocket` (version 11.3.8) - MIT
 
 Source: https://github.com/fastify/fastify-websocket
 
@@ -1945,7 +1945,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### `ws` (version 8.21.3) - MIT
+### `ws` (version 8.23.4) - MIT
 
 Source: https://github.com/websockets/ws
 
@@ -1972,7 +1972,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### `zod` (version 4.6.5) - MIT
+### `zod` (version 4.6.7) - MIT
 
 Source: https://github.com/colinhacks/zod
 
