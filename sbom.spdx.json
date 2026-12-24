@@ -9,7 +9,7 @@
       "Tool: Cablegram-Export-Pipeline",
       "Organization: Cablegram"
     ],
-    "created": "2026-10-23T11:47:36.015Z"
+    "created": "2026-12-24T21:29:28.648Z"
   },
   "packages": [
     {
@@ -80,7 +80,7 @@
     {
       "SPDXID": "SPDXRef-Package-8--fastify-websocket",
       "name": "@fastify/websocket",
-      "versionInfo": "11.3.1",
+      "versionInfo": "11.3.8",
       "downloadLocation": "https://github.com/fastify/fastify-websocket",
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT"
@@ -512,7 +512,7 @@
     {
       "SPDXID": "SPDXRef-Package-62-ws",
       "name": "ws",
-      "versionInfo": "8.21.3",
+      "versionInfo": "8.23.4",
       "downloadLocation": "https://github.com/websockets/ws",
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT"
@@ -520,7 +520,7 @@
     {
       "SPDXID": "SPDXRef-Package-63-zod",
       "name": "zod",
-      "versionInfo": "4.6.5",
+      "versionInfo": "4.6.7",
       "downloadLocation": "https://github.com/colinhacks/zod",
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT"
