@@ -18,6 +18,7 @@ import { registerProfileLockRoutes } from "./profile-lock-routes.ts";
 import { createLiveHub, installLiveHooks, type LiveHub, type LiveOptions, type RouteChanges } from "./live.ts";
 import { CORE_ROUTE_CHANGES } from "./route-changes.ts";
 import { profileLanguages, registerLanguageRoutes } from "./language-routes.ts";
+import { registerSubtitleStyleRoutes, type SubtitleStyle } from "./subtitle-style-routes.ts";
 import { registerDeviceSignInRoutes } from "../auth/device-sign-in.ts";
 import { refreshSession } from "../auth/sessions.ts";
 import {
@@ -130,6 +131,7 @@ export async function buildCoreApp(
 
   registerProfileLockRoutes(app, db, live, hooks);
   registerLanguageRoutes(app, db);
+  registerSubtitleStyleRoutes(app, db);
 
   for (const plugin of plugins) {
     await plugin.register(ctx);
@@ -429,9 +431,11 @@ export async function buildCoreApp(
       pin_set: boolean;
       ui_language: string;
       ui_language_override: string | null;
+      subtitle_style: SubtitleStyle | null;
     }>(
       `SELECT p.id, p.name, p.sort_order, (p.pin_hash IS NOT NULL) AS pin_set,
-         COALESCE(p.ui_language, u.ui_language, 'en') AS ui_language, p.ui_language AS ui_language_override
+         COALESCE(p.ui_language, u.ui_language, 'en') AS ui_language, p.ui_language AS ui_language_override,
+         p.subtitle_style
        FROM profiles p JOIN households h ON h.id = p.household_id
        LEFT JOIN users u ON u.id = h.created_by_user_id
        WHERE p.household_id = $1 ORDER BY p.sort_order`,
@@ -451,6 +455,8 @@ export async function buildCoreApp(
         avatarUrl,
         ui_language: row.ui_language,
         ui_language_override: row.ui_language_override,
+        // null: the TV uses its default look.
+        subtitle_style: row.subtitle_style,
       });
     }
     return { profiles };
