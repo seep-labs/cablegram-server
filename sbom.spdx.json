@@ -3,19 +3,19 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "@cablegram/server",
-  "documentNamespace": "https://github.com/seep-labs/cablegram-server/spdx/0.1.0",
+  "documentNamespace": "https://github.com/seep-labs/cablegram-server/spdx/0.2.0",
   "creationInfo": {
     "creators": [
       "Tool: Cablegram-Export-Pipeline",
       "Organization: Cablegram"
     ],
-    "created": "2026-12-24T21:29:28.648Z"
+    "created": "2026-12-25T12:23:03.759Z"
   },
   "packages": [
     {
       "SPDXID": "SPDXRef-Package-cablegram-server",
       "name": "@cablegram/server",
-      "versionInfo": "0.1.0",
+      "versionInfo": "0.2.0",
       "downloadLocation": "git+https://github.com/seep-labs/cablegram-server.git",
       "licenseConcluded": "GPL-3.0-only",
       "licenseDeclared": "GPL-3.0-only",

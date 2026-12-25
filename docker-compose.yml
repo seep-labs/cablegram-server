@@ -1,7 +1,7 @@
 services:
   cablegram:
     build: .
-    image: ghcr.io/cablegram/cablegram-server:0.1.0
+    image: ghcr.io/cablegram/cablegram-server:0.2.0
     restart: unless-stopped
     environment:
       PORT: "3000"
@@ -10,6 +10,8 @@ services:
       REQUIRE_TLS: "${REQUIRE_TLS:-false}"
       # Only the proxy can reach this container, so its forwarded client address is trusted for rate limits.
       TRUST_PROXY: "${TRUST_PROXY:-true}"
+      CLIENT_IP_HEADER: "${CLIENT_IP_HEADER:-}"
+      REQUIRE_JOIN_CODE: "${REQUIRE_JOIN_CODE:-false}"
       WEB_APP_ORIGINS: "${WEB_APP_ORIGINS:-}"
       TELEGRAM_API_ID: "${TELEGRAM_API_ID:-}"
       TELEGRAM_API_HASH: "${TELEGRAM_API_HASH:-}"

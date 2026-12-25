@@ -30,6 +30,8 @@ import {
 } from "../auth/secrets.ts";
 import { signTv } from "../auth/jwt.ts";
 import { requireAuth, configureAuthDb, clearRevocation } from "./authorize.ts";
+import { clientIp, enforce, limitKey } from "../auth/rate-limit.ts";
+import { tracksLastActive } from "../households/activity.ts";
 import { checkPinRate, recordPinFail, clearPinFail } from "../pairing/pin-rate-limit.ts";
 import { assertNotVideoBody } from "./reject-video.ts";
 import { getHousehold } from "../households/repository.ts";
@@ -227,7 +229,7 @@ export async function buildCoreApp(
         );
         clearRevocation(row.device_id);
       }
-      if (row.user_id) {
+      if (row.user_id && (await tracksLastActive(db))) {
         await db.query(
           `UPDATE users u SET last_active_at = NULL
            WHERE u.id = $1
@@ -257,6 +259,8 @@ export async function buildCoreApp(
   });
 
   app.post("/api/auth/device", async (req, reply) => {
+    // Anyone can ask for a PIN. A TV left on the pairing screen asks six times an hour, so this allows twenty of them.
+    await enforce(db, [{ key: limitKey("pairing-start-ip", clientIp(req)), limit: 120, windowSeconds: 3600 }]);
     const body = z
       .object({
         deviceName: z.string().max(200).optional(),
@@ -713,13 +717,14 @@ export async function buildCoreApp(
     return { ok: true };
   });
 
-  async function replacePhoneHardware(householdId: string, deviceId: string, hash: string | null) {
+  async function replacePhoneHardware(householdId: string, deviceId: string, hash: string | null, callerDeviceId?: string) {
     if (!hash) return;
     const replaced = await db.query<{ id: string }>(
       `UPDATE devices SET revoked_at = NOW(), revoked_reason = 'replaced'
        WHERE household_id = $1 AND kind = 'phone' AND hardware_hash = $2 AND id <> $3 AND revoked_at IS NULL
+         AND ($4::uuid IS NULL OR id <> $4) -- never the device this phone is signed in with, which would sign it out
        RETURNING id`,
-      [householdId, hash, deviceId],
+      [householdId, hash, deviceId, callerDeviceId ?? null],
     );
     if (replaced.rows.length > 0) {
       const replacedIds = replaced.rows.map((row) => row.id);
@@ -773,7 +778,7 @@ export async function buildCoreApp(
         [hash, deviceId],
       );
       if (r.rows[0].kind === "phone") {
-        await replacePhoneHardware(auth.household_id, deviceId, hash);
+        await replacePhoneHardware(auth.household_id, deviceId, hash, auth.device_id);
       }
       if (auth.scope === "phone") {
         for (const fn of hooks.onPhoneHardwareSeen) {
@@ -820,6 +825,9 @@ export async function buildCoreApp(
          WHERE device_id = $1 AND revoked_at IS NULL`,
         [deviceId],
       );
+      // Before anything else can fail: the device must stop working now, not when the cached check runs out.
+      clearRevocation(deviceId);
+      if (!(await tracksLastActive(db))) return reply.code(204).send();
       await db.query(
         `UPDATE households h SET last_active_at = NULL
          WHERE h.id = $1
@@ -840,7 +848,6 @@ export async function buildCoreApp(
            )`,
         [auth.household_id],
       );
-      clearRevocation(deviceId);
       return reply.code(204).send();
     });
   });
@@ -859,7 +866,7 @@ export async function buildCoreApp(
       `INSERT INTO devices (id, household_id, kind, display_name, secret_hash, hardware_hash, user_id) VALUES ($1, $2, 'phone', 'Phone', $3, $4, $5)`,
       [id, auth.household_id, hashToken(secret), hash, auth.user_id],
     );
-    await replacePhoneHardware(auth.household_id, id, hash);
+    await replacePhoneHardware(auth.household_id, id, hash, auth.device_id);
     for (const fn of hooks.onPhoneHardwareSeen) {
       await fn(db, hash, auth.household_id);
     }

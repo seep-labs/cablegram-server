@@ -22,7 +22,7 @@ Community excludes hosted-only plugins:
 {
   "api_version": 1,
   "edition": "community",
-  "server_version": "0.1.0",
+  "server_version": "0.2.0",
   "auth": { "mode": "device" },
   "features": {
     "artwork": false,
@@ -59,7 +59,7 @@ Community excludes hosted-only plugins:
 ### Option B: LAN-Only HTTP
 
 1. In `docker-compose.yml`, uncomment `ports: ["3000:3000"]` on the `cablegram` service and stop the `caddy` service (or run `docker compose up -d cablegram`).
-2. Set `REQUIRE_TLS=false` and `PUBLIC_BASE_URL=http://<lan-ip>:3000`.
+2. Set `REQUIRE_TLS=false`, `TRUST_PROXY=false` and `PUBLIC_BASE_URL=http://<lan-ip>:3000`.
 
 ### Configuration Reference
 
@@ -70,6 +70,8 @@ Community excludes hosted-only plugins:
 | `BACKUP_SOCKET` | *(temp directory, one per data directory)* | No | UNIX socket the `backup` and `setup-code` commands use to reach the running server. Keep it outside `PGLITE_DIR` |
 | `PUBLIC_BASE_URL` | *(request host)* | Recommended | Canonical base URL (`https://...` or `http://<lan-ip>:3000`) |
 | `TRUST_PROXY` | `false` (`true` in the Compose file) | No | Trust `X-Forwarded-For`/`X-Real-IP` for per-client rate limits. Enable only when the server is reachable through the proxy alone |
+| `CLIENT_IP_HEADER` | *(last `X-Forwarded-For` entry)* | No | The one header your proxy always overwrites with the caller's address, for example `cf-connecting-ip` behind Cloudflare. Set it when more than one proxy is in front of the server; otherwise all callers can share one rate limit. Only safe when nobody can reach the server around that proxy: a direct caller could send the header |
+| `REQUIRE_JOIN_CODE` | `false` | No | Refuse to approve a new phone unless the code on its screen is sent. Phone apps that don't send the code yet can then no longer approve phones; use `setup-code` instead |
 | `REQUIRE_TLS` | `true` in production | No | Rejects plain `http` `X-Forwarded-Proto` requests when `true` |
 | `WEB_APP_ORIGINS` | *(empty)* | No | Comma-separated origins allowed by CORS for Web Remote or TV Web |
 | `TELEGRAM_API_ID` | *(empty)* | Optional | Telegram API ID from `https://my.telegram.org` |
@@ -96,7 +98,7 @@ On first start, if `JWT_SECRET` and `PIN_PEPPER` are not provided in the environ
 
 ## 6. Pairing More Devices
 
-- **Additional phones:** On the new phone, choose **Join a server** -> **Request approval from an existing phone** (`POST /api/auth/join-requests`). The new phone displays a 6-digit confirmation code; approve it from your signed-in phone (`POST /api/auth/join-requests/:id/approve`).
+- **Additional phones:** On the new phone, choose **Join a server** -> **Request approval from an existing phone** (`POST /api/auth/join-requests`). The new phone displays a 6-digit confirmation code; approve it from your signed-in phone (`POST /api/auth/join-requests/:id/approve`). Allow it only if the codes match. If several phones are waiting, approval without the code is refused: deny the ones you don't recognise first.
 - **Android TV / Google TV:** On the TV's **Pair this TV** screen, choose **Use your own server** and enter your server URL (for example `http://192.168.1.20:3000`). The TV checks that it is a Cablegram server and shows a new PIN from it, with your server's address and **Return to Cablegram** below. Then enter that PIN, or scan the QR code, in the phone app. A phone signed in to your server reminds you of this step. Needs the latest phone and TV apps.
 - **LG and Samsung TVs (web app, preview):** open `https://tv.cablegram.app/?server=<your server URL>` once. Browsers block plain `http://` from that page, so this needs an HTTPS server, and your server must list `https://tv.cablegram.app` in `WEB_APP_ORIGINS`.
 - **Plain HTTP:** the apps accept `http://` only for home-network addresses (`10.x`, `172.16–31.x`, `192.168.x`, `.local`, `.lan`); anything else must use HTTPS.

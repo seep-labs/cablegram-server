@@ -30,7 +30,7 @@ export async function issueSession(
       chainId,
     ],
   );
-  return { access_token: await signPhone(userId, householdId, client), refresh_token: refresh };
+  return { access_token: await signPhone(userId, householdId, client, deviceId), refresh_token: refresh };
 }
 
 /**

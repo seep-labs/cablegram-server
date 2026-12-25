@@ -81,7 +81,11 @@ export const coreConfig = {
   requireTls: process.env.REQUIRE_TLS === "true" || (production && process.env.REQUIRE_TLS !== "false"),
   publicBaseUrl: process.env.PUBLIC_BASE_URL || undefined,
   webAppOrigins: process.env.WEB_APP_ORIGINS || undefined,
-  serverVersion: process.env.SERVER_VERSION || "0.1.0",
+  serverVersion: process.env.SERVER_VERSION || "0.2.0",
   /** Trust X-Forwarded-For / X-Real-IP from any peer. Only safe when the server is reachable through the reverse proxy alone. */
   trustProxy: process.env.TRUST_PROXY === "true",
+  /** The header the proxy always overwrites with the caller's address, such as cf-connecting-ip. Unset: the last X-Forwarded-For entry. */
+  clientIpHeader: process.env.CLIENT_IP_HEADER?.trim().toLowerCase() || undefined,
+  /** Refuse to approve a new phone without the code on its screen. Released phone apps do not send it yet, so it is off by default. */
+  requireJoinCode: process.env.REQUIRE_JOIN_CODE === "true",
 };

@@ -15,7 +15,7 @@ export function configureAuthDb(db: PGlite, onActivity?: ActivityHook) {
   (coreConfig as DbHolder).onActivity = onActivity;
 }
 
-async function isTvRevoked(deviceId: string): Promise<"revoked" | "expired" | null> {
+async function isDeviceRevoked(deviceId: string): Promise<"revoked" | "expired" | null> {
   const db = (coreConfig as DbHolder).db;
   if (!db) throw revocationCheckUnavailable();
   const cached = revocationCache.get(deviceId);
@@ -77,10 +77,15 @@ export async function requireAuth(
     throw Object.assign(new Error("unauthorized"), { statusCode: 401 });
   }
   if (claims.scope === "tv") {
-    const revoked = await isTvRevoked(claims.device_id);
+    const revoked = await isDeviceRevoked(claims.device_id);
     if (revoked) throw Object.assign(new Error(revoked === "expired" ? "device_expired" : "device_revoked"), { statusCode: 401 });
-  } else if ((await phoneUserHousehold(claims.user_id)) !== claims.household_id) {
-    throw Object.assign(new Error("unauthorized"), { statusCode: 401 });
+  } else {
+    if ((await phoneUserHousehold(claims.user_id)) !== claims.household_id) {
+      throw Object.assign(new Error("unauthorized"), { statusCode: 401 });
+    }
+    if (claims.device_id && (await isDeviceRevoked(claims.device_id))) {
+      throw Object.assign(new Error("device_revoked"), { statusCode: 401 });
+    }
   }
   const holder = coreConfig as DbHolder;
   if (holder.db && holder.onActivity && options?.recordActivity !== false) {

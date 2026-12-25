@@ -1,21 +1,39 @@
 import { randomUUID } from "node:crypto";
-import type { PGlite } from "@electric-sql/pglite";
+import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { hashToken, pinLookup, randomPin, randomSecret } from "../auth/secrets.ts";
-import { checkPinRate, clearPinFail, recordPinFail } from "./pin-rate-limit.ts";
+import { checkPinRate, recordPinFail } from "./pin-rate-limit.ts";
 
 type PendingSession = { id: string; status: string; expires_at: string; device_name: string | null; hardware_hash: string | null };
 
-export async function startPairing(db: PGlite, deviceName?: string, hardwareHash?: string | null) {
+const PIN_ATTEMPTS = 20;
+
+export async function startPairing(
+  db: PGlite,
+  deviceName?: string,
+  hardwareHash?: string | null,
+  newPin: () => string = randomPin,
+) {
   const id = randomUUID();
-  const pin = randomPin();
   const pairingToken = randomSecret();
   const expires = new Date(Date.now() + 10 * 60_000).toISOString();
-  await db.query(
-    `INSERT INTO pairing_sessions (id, pin_lookup, pairing_token_hash, status, expires_at, device_name, hardware_hash)
-     VALUES ($1, $2, $3, 'pending', $4, $5, $6)`,
-    [id, pinLookup(pin), hashToken(pairingToken), expires, deviceName?.trim().slice(0, 80) || null, hardwareHash ?? null],
-  );
-  return { id, pin, pairingToken, expires_at: expires };
+  // A PIN never names two waiting TVs: otherwise a phone could pair somebody else's TV instead of the one it reads.
+  for (let attempt = 0; attempt < PIN_ATTEMPTS; attempt += 1) {
+    const pin = newPin();
+    const lookup = pinLookup(pin);
+    await db.query(
+      `UPDATE pairing_sessions SET status = 'expired' WHERE pin_lookup = $1 AND status = 'pending' AND expires_at <= NOW()`,
+      [lookup],
+    );
+    const inserted = await db.query(
+      `INSERT INTO pairing_sessions (id, pin_lookup, pairing_token_hash, status, expires_at, device_name, hardware_hash)
+       VALUES ($1, $2, $3, 'pending', $4, $5, $6)
+       ON CONFLICT (pin_lookup) WHERE status = 'pending' DO NOTHING
+       RETURNING id`,
+      [id, lookup, hashToken(pairingToken), expires, deviceName?.trim().slice(0, 80) || null, hardwareHash ?? null],
+    );
+    if (inserted.rows.length > 0) return { id, pin, pairingToken, expires_at: expires };
+  }
+  throw Object.assign(new Error("pairing_unavailable"), { statusCode: 503 });
 }
 
 export async function pollPairing(db: PGlite, sessionId: string, pairingToken: string) {
@@ -61,7 +79,7 @@ export async function claimPin(
     recordPinFail(householdId);
     throw Object.assign(new Error(row ? "pin_expired" : "invalid_pin"), { statusCode: 400 });
   }
-  clearPinFail(householdId);
+  // A success does not clear the failures: pairing one's own TV must not buy another round of guesses.
   return finishClaim(db, householdId, row, tvDisplayName);
 }
 
@@ -69,7 +87,7 @@ export async function claimPin(
  * Claims the session a TV is waiting on, proved by that TV's own pairing token instead of a PIN read from its screen.
  * The TV's usual polling then finds it paired. Store review only (plans/reviewer-access.md).
  */
-export async function claimOwnSession(db: PGlite, householdId: string, sessionId: string, tvDisplayName: string) {
+export async function claimOwnSession(db: PGlite | Transaction, householdId: string, sessionId: string, tvDisplayName: string) {
   const r = await db.query<PendingSession>(
     `SELECT id, status, expires_at, device_name, hardware_hash FROM pairing_sessions WHERE id = $1 AND status = 'pending'`,
     [sessionId],
@@ -81,28 +99,38 @@ export async function claimOwnSession(db: PGlite, householdId: string, sessionId
   return finishClaim(db, householdId, row, tvDisplayName);
 }
 
-async function finishClaim(db: PGlite, householdId: string, row: PendingSession, tvDisplayName: string) {
+/** Runs [work] in a transaction, or in the caller's when [db] is one already: a sign-in claims its TV inside its own. */
+function inTransaction<T>(db: PGlite | Transaction, work: (tx: Transaction) => Promise<T>): Promise<T> {
+  return "transaction" in db ? db.transaction(work) : work(db);
+}
+
+async function finishClaim(database: PGlite | Transaction, householdId: string, row: PendingSession, tvDisplayName: string) {
   const deviceId = randomUUID();
   const lanCapability = randomSecret();
-  await db.query(
-    `INSERT INTO devices (id, household_id, kind, display_name, secret_hash, hardware_hash)
-     VALUES ($1, $2, 'tv', $3, $4, $5)`,
-    [deviceId, householdId, (tvDisplayName && tvDisplayName !== "TV" ? tvDisplayName : row.device_name) || "TV", hashToken(lanCapability), row.hardware_hash],
-  );
-  let replacedDeviceIds: string[] = [];
-  if (row.hardware_hash) {
-    const replaced = await db.query<{ id: string }>(
-      `UPDATE devices SET revoked_at = NOW(), revoked_reason = 'replaced'
-        WHERE household_id = $1 AND kind = 'tv' AND hardware_hash = $2 AND id <> $3 AND revoked_at IS NULL
-        RETURNING id`,
-      [householdId, row.hardware_hash, deviceId],
+  return inTransaction(database, async (db) => {
+    await db.query(
+      `INSERT INTO devices (id, household_id, kind, display_name, secret_hash, hardware_hash)
+       VALUES ($1, $2, 'tv', $3, $4, $5)`,
+      [deviceId, householdId, (tvDisplayName && tvDisplayName !== "TV" ? tvDisplayName : row.device_name) || "TV", hashToken(lanCapability), row.hardware_hash],
     );
-    replacedDeviceIds = replaced.rows.map((r) => r.id);
-  }
-  await db.query(
-    `UPDATE pairing_sessions SET status = 'paired', household_id = $1, tv_device_id = $2,
-     lan_capability_hash = $3, lan_capability_plain = $4 WHERE id = $5`,
-    [householdId, deviceId, hashToken(lanCapability), lanCapability, row.id],
-  );
-  return { pairing_session_id: row.id, device_id: deviceId, lan_capability: lanCapability, replacedDeviceIds };
+    let replacedDeviceIds: string[] = [];
+    if (row.hardware_hash) {
+      const replaced = await db.query<{ id: string }>(
+        `UPDATE devices SET revoked_at = NOW(), revoked_reason = 'replaced'
+          WHERE household_id = $1 AND kind = 'tv' AND hardware_hash = $2 AND id <> $3 AND revoked_at IS NULL
+          RETURNING id`,
+        [householdId, row.hardware_hash, deviceId],
+      );
+      replacedDeviceIds = replaced.rows.map((r) => r.id);
+    }
+    const paired = await db.query<{ id: string }>(
+      `UPDATE pairing_sessions SET status = 'paired', household_id = $1, tv_device_id = $2,
+       lan_capability_hash = $3, lan_capability_plain = $4
+       WHERE id = $5 AND status = 'pending' RETURNING id`,
+      [householdId, deviceId, hashToken(lanCapability), lanCapability, row.id],
+    );
+    // Two phones claiming at once: the second rolls back, including the device it created.
+    if (!paired.rows[0]) throw Object.assign(new Error("invalid_pin"), { statusCode: 400 });
+    return { pairing_session_id: row.id, device_id: deviceId, lan_capability: lanCapability, replacedDeviceIds };
+  });
 }

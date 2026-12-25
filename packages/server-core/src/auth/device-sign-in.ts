@@ -5,8 +5,9 @@ import { z } from "zod";
 import { hardwareHash, hashToken, pinLookup, randomPin, randomSecret, safeEqual } from "./secrets.ts";
 import { issueSession, type Client } from "./sessions.ts";
 import { clientIp, enforce, limitKey } from "./rate-limit.ts";
+import { coreConfig } from "../config.ts";
 import { checkPinRate, clearPinFail, recordPinFail } from "../pairing/pin-rate-limit.ts";
-import { requireAuth } from "../http/authorize.ts";
+import { clearRevocation, requireAuth } from "../http/authorize.ts";
 import { getHousehold, insertHousehold, insertUser, setHouseholdCreator } from "../households/repository.ts";
 
 const SETUP_CODE_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -147,11 +148,13 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
       ],
     );
     if (hwHash) {
-      await db.query(
+      const replaced = await db.query<{ id: string }>(
         `UPDATE devices SET revoked_at = NOW(), revoked_reason = 'replaced'
-         WHERE household_id = $1 AND kind = 'phone' AND hardware_hash = $2 AND id <> $3 AND revoked_at IS NULL`,
+         WHERE household_id = $1 AND kind = 'phone' AND hardware_hash = $2 AND id <> $3 AND revoked_at IS NULL
+         RETURNING id`,
         [householdId, hwHash, deviceId],
       );
+      for (const old of replaced.rows) clearRevocation(old.id);
     }
 
     const client: Client = body.client === "web" ? "web" : undefined;
@@ -188,12 +191,13 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
 
     await db.query(
       `INSERT INTO phone_join_requests
-         (id, household_id, short_code_lookup, poll_secret_hash, device_name, status, expires_at)
-       VALUES ($1, $2, $3, $4, $5, 'pending', $6)`,
+         (id, household_id, short_code_lookup, short_code, poll_secret_hash, device_name, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7)`,
       [
         id,
         household.rows[0].id,
         pinLookup(shortCode),
+        shortCode,
         hashToken(pollSecret),
         body.device_name || "Phone",
         expiresAt,
@@ -212,12 +216,12 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
     const auth = await requireAuth(req);
     if (auth.scope !== "phone") throw Object.assign(new Error("forbidden"), { statusCode: 403 });
     await db.query(
-      `UPDATE phone_join_requests SET status = 'expired', resolved_at = NOW()
+      `UPDATE phone_join_requests SET status = 'expired', short_code = NULL, resolved_at = NOW()
        WHERE household_id = $1 AND status = 'pending' AND expires_at <= NOW()`,
       [auth.household_id],
     );
-    const r = await db.query<{ id: string; device_name: string; expires_at: string; created_at: string }>(
-      `SELECT id, device_name, expires_at, created_at FROM phone_join_requests
+    const r = await db.query<{ id: string; device_name: string; short_code: string | null; expires_at: string; created_at: string }>(
+      `SELECT id, device_name, short_code, expires_at, created_at FROM phone_join_requests
        WHERE household_id = $1 AND status = 'pending' AND expires_at > NOW()
        ORDER BY created_at`,
       [auth.household_id],
@@ -226,6 +230,8 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
       requests: r.rows.map((row) => ({
         id: row.id,
         device_name: row.device_name,
+        // The person compares this with the new phone's screen; a stranger can copy the name but not the code.
+        short_code: row.short_code,
         expires_at: row.expires_at,
         created_at: row.created_at,
       })),
@@ -260,7 +266,7 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
       throw Object.assign(new Error("unauthorized"), { statusCode: 401 });
     }
     if (row.status === "pending" && new Date(row.expires_at) <= new Date()) {
-      await db.query(`UPDATE phone_join_requests SET status = 'expired', resolved_at = NOW() WHERE id = $1`, [id]);
+      await db.query(`UPDATE phone_join_requests SET status = 'expired', short_code = NULL, resolved_at = NOW() WHERE id = $1`, [id]);
       return { id: row.id, status: "expired" as const };
     }
     if (row.status === "approved" && row.access_token && row.refresh_token && row.household_id) {
@@ -297,7 +303,7 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
     const row = r.rows[0];
     if (!row) throw Object.assign(new Error("not_found"), { statusCode: 404 });
     if (row.status === "pending" && new Date(row.expires_at) <= new Date()) {
-      await db.query(`UPDATE phone_join_requests SET status = 'expired', resolved_at = NOW() WHERE id = $1`, [requestId]);
+      await db.query(`UPDATE phone_join_requests SET status = 'expired', short_code = NULL, resolved_at = NOW() WHERE id = $1`, [requestId]);
       throw Object.assign(new Error("join_request_expired"), { statusCode: 409 });
     }
     if (row.status !== "pending") {
@@ -308,10 +314,22 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
       throw Object.assign(new Error("invalid_short_code"), { statusCode: 400 });
     }
     if (shortCode) clearPinFail(`join-approve:${householdId}`);
+    if (!shortCode && outcome === "approved") {
+      // Released apps approve without the code. That is refused when several phones are waiting, because then the name
+      // alone, which the new phone chooses, has to tell a stranger from the right phone.
+      const others = await db.query(
+        `SELECT 1 FROM phone_join_requests
+          WHERE household_id = $1 AND id <> $2 AND status = 'pending' AND expires_at > NOW() LIMIT 1`,
+        [householdId, requestId],
+      );
+      if (coreConfig.requireJoinCode || others.rows.length > 0) {
+        throw Object.assign(new Error("short_code_required"), { statusCode: 409 });
+      }
+    }
 
     if (outcome === "denied") {
       await db.query(
-        `UPDATE phone_join_requests SET status = 'denied', approved_by_user_id = $2, resolved_at = NOW()
+        `UPDATE phone_join_requests SET status = 'denied', short_code = NULL, approved_by_user_id = $2, resolved_at = NOW()
          WHERE id = $1 AND status = 'pending'`,
         [requestId, approverUserId],
       );
@@ -320,7 +338,7 @@ export function registerDeviceSignInRoutes(app: FastifyInstance, db: PGlite) {
 
     // Claim the request first, so two approvals at once cannot each create a device.
     const claimed = await db.query<{ id: string }>(
-      `UPDATE phone_join_requests SET status = 'approved', approved_by_user_id = $2, resolved_at = NOW()
+      `UPDATE phone_join_requests SET status = 'approved', short_code = NULL, approved_by_user_id = $2, resolved_at = NOW()
        WHERE id = $1 AND status = 'pending' AND expires_at > NOW() RETURNING id`,
       [requestId, approverUserId],
     );

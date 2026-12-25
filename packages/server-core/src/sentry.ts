@@ -109,7 +109,7 @@ export async function initSentry(options?: { dsn?: string; environment?: string;
     Sentry.init({
       dsn,
       environment: options?.environment ?? process.env.NODE_ENV ?? "development",
-      release: options?.release ?? process.env.CABLEGRAM_VERSION ?? "0.1.0",
+      release: options?.release ?? process.env.CABLEGRAM_VERSION ?? "0.2.0",
       sendDefaultPii: false,
       beforeSend(event: SentryScrubTarget) {
         return scrubEvent(event);

@@ -75,7 +75,7 @@ test("GET /api/server and GET /api/auth/methods advertise community capabilities
     assert.deepEqual(serverRes.json(), {
       api_version: 1,
       edition: "community",
-      server_version: "0.1.0",
+      server_version: "0.2.0",
       auth: { mode: "device" },
       features: {
         artwork: false,

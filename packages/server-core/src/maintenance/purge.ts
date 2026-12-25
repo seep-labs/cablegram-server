@@ -20,6 +20,7 @@ export const CORE_PURGE_STEPS: PurgeStep[] = [
   ["telegram_tv_logins", `DELETE FROM telegram_tv_logins WHERE expires_at < NOW() - INTERVAL '1 day'`],
   ["telegram_phone_logins", `DELETE FROM telegram_phone_logins WHERE expires_at < NOW() - INTERVAL '1 day'`],
   ["telegram_tv_password_requests", `DELETE FROM telegram_tv_password_requests WHERE expires_at < NOW() - INTERVAL '1 day'`],
+  ["phone_join_requests", `UPDATE phone_join_requests SET short_code = NULL WHERE short_code IS NOT NULL AND expires_at < NOW()`],
   ["setup_codes", `DELETE FROM setup_codes WHERE expires_at < NOW() - INTERVAL '1 day'`],
   ["phone_join_requests", `DELETE FROM phone_join_requests WHERE expires_at < NOW() - INTERVAL '1 hour'`],
   ["auth_rate_limits", `DELETE FROM auth_rate_limits WHERE window_start < NOW() - INTERVAL '1 day'`],

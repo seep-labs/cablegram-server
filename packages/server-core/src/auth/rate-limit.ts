@@ -1,10 +1,30 @@
 import { createHmac } from "node:crypto";
+import { isIPv6 } from "node:net";
 import type { PGlite } from "@electric-sql/pglite";
 import { coreConfig } from "../config.ts";
 
+/**
+ * One IPv6 customer usually holds a whole /64, so its addresses count as one; otherwise each request could use a new one.
+ * IPv4-mapped addresses count as the IPv4 address. Anything else is returned unchanged.
+ */
+export function addressGroup(value: string): string {
+  const address = value.split("%")[0]!;
+  if (!isIPv6(address)) return value;
+  // The URL parser writes every spelling of an address the same way, with IPv4 tails in hex.
+  const [head = "", tail] = new URL(`http://[${address}]`).hostname.slice(1, -1).split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  if (groups.slice(0, 5).every((g) => g === "0") && groups[5] === "ffff") {
+    const [a, b] = [parseInt(groups[6]!, 16), parseInt(groups[7]!, 16)];
+    return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
 /** A rate-limit key that names what is counted without storing the raw identifier or IP address itself. */
 export function limitKey(kind: string, value: string): string {
-  return `${kind}:${createHmac("sha256", coreConfig.pinPepper).update(`rate:${kind}:${value}`).digest("hex").slice(0, 32)}`;
+  return `${kind}:${createHmac("sha256", coreConfig.pinPepper).update(`rate:${kind}:${addressGroup(value)}`).digest("hex").slice(0, 32)}`;
 }
 
 /**
@@ -36,17 +56,22 @@ export async function enforce(db: PGlite, limits: { key: string; limit: number; 
 type RequestLike = { headers: Record<string, string | string[] | undefined>; socket: { remoteAddress?: string } };
 
 /**
- * The caller's address. A reverse proxy sets X-Real-IP / X-Forwarded-For, so they are trusted on connections from loopback,
+ * The caller's address. A reverse proxy reports it in a header, so headers are trusted on connections from loopback,
  * or from any peer when TRUST_PROXY=true (the server is then reachable only through the proxy, as in the Compose example).
  * Otherwise anyone could write the header themselves.
+ *
+ * CLIENT_IP_HEADER names the one header the proxy always overwrites. Without it, the last X-Forwarded-For entry is used:
+ * that is the one the nearest proxy added, while earlier entries, and an X-Real-IP the proxy passes through (Caddy does),
+ * can be made up by the caller. X-Real-IP counts only when the proxy sends no X-Forwarded-For at all.
  */
 export function clientIp(req: RequestLike): string {
   const remote = req.socket.remoteAddress ?? "unknown";
   const loopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
   if (!loopback && !coreConfig.trustProxy) return remote;
-  const real = req.headers["x-real-ip"];
-  if (typeof real === "string" && real.trim()) return real.trim();
-  const forwarded = req.headers["x-forwarded-for"];
-  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
-  return first || remote;
+  const last = (name: string) => {
+    const value = req.headers[name];
+    return (Array.isArray(value) ? value.join(",") : value)?.split(",").at(-1)?.trim() || undefined;
+  };
+  if (coreConfig.clientIpHeader) return last(coreConfig.clientIpHeader) ?? remote;
+  return last("x-forwarded-for") ?? last("x-real-ip") ?? remote;
 }
