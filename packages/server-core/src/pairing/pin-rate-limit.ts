@@ -10,7 +10,9 @@ export function checkPinRate(key: string, error = "too_many_pin_attempts"): void
 
 export function recordPinFail(key: string): void {
   const now = Date.now();
-  const rec = fails.get(key) ?? { n: 0, until: now + 15 * 60_000 };
+  const previous = fails.get(key);
+  // Failures from a window that already ended do not count toward the next one.
+  const rec = previous && previous.until > now ? previous : { n: 0, until: 0 };
   rec.n += 1;
   rec.until = now + 15 * 60_000;
   fails.set(key, rec);

@@ -38,7 +38,7 @@ export function computeServerFeatures(plugins: CablegramPlugin[]): ServerFeature
 
 export function registerServerRoutes(app: FastifyInstance, options: ServerRouteOptions) {
   const edition = options.edition ?? (options.plugins.length > 0 ? "hosted" : "community");
-  const serverVersion = options.serverVersion ?? "0.1.0";
+  const serverVersion = options.serverVersion ?? "0.2.0";
 
   app.get("/api/server", async (_req, reply): Promise<ServerCapabilitiesResponse> => {
     reply.header("Cache-Control", "no-store");
