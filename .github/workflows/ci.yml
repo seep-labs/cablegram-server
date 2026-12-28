@@ -44,3 +44,16 @@ jobs:
           context: .
           push: false
           tags: cablegram-server:test
+
+      - name: Start the LAN-only Compose file
+        run: |
+          docker compose -f docker-compose.lan.yml up -d --build
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/server; then
+              docker compose -f docker-compose.lan.yml down -v
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f docker-compose.lan.yml logs
+          exit 1

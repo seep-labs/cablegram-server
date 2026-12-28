@@ -60,8 +60,13 @@ The image `ghcr.io/seep-labs/cablegram-server` is published for `linux/amd64` an
 
 ### Option B: LAN-Only HTTP
 
-1. In `docker-compose.yml`, uncomment `ports: ["3000:3000"]` on the `cablegram` service and stop the `caddy` service (or run `docker compose up -d cablegram`).
-2. Set `REQUIRE_TLS=false`, `TRUST_PROXY=false` and `PUBLIC_BASE_URL=http://<lan-ip>:3000`.
+1. From the repository folder, start the server with the LAN-only Compose file. It runs without Caddy, opens port 3000 and needs no `.env`:
+   ```bash
+   docker compose -f docker-compose.lan.yml up -d
+   ```
+2. Your server URL is `http://<lan-ip>:3000`. Find the computer's LAN IP address in its network settings, or with `hostname -I` on Linux or `ipconfig getifaddr en0` on a Mac.
+
+If you do use a `.env` here, set `PUBLIC_BASE_URL` to that URL or remove the line.
 
 ### Configuration Reference
 
@@ -135,6 +140,8 @@ On first start, if `JWT_SECRET` and `PIN_PEPPER` are not provided in the environ
   git pull
   docker compose up -d
   ```
+  On a LAN-only server, run `docker compose -f docker-compose.lan.yml up -d` instead. If you edited `docker-compose.yml` to open port 3000, undo that first with `git checkout docker-compose.yml`.
+
   Database migrations are forward-only (`schema_migrations(id, module, version)`). Always take a backup before upgrading. The server refuses to start if `/data` was migrated by a newer schema version than the binary knows.
 - **Lost All Devices (Recovery):** Mint a new 6-digit setup code over the UNIX socket without restarting the server:
   ```bash
@@ -147,7 +154,7 @@ On first start, if `JWT_SECRET` and `PIN_PEPPER` are not provided in the environ
 - **Phone cannot reach the server:** Verify `/health` and `/api/server` are reachable from the phone's network and that WebSocket upgrades are enabled on your reverse proxy.
 - **Setup code expired or already used:** Run the `setup-code` CLI command above to issue a fresh 6-digit code.
 - **"That code didn't match" when pairing a TV:** the TV is still on Cablegram's server. Choose **Use your own server** on the TV first; the pairing screen then shows your server's address.
-- **TV says "Could not reach that server":** check the URL from the TV's network (`/health` should answer `{"ok":true}`) and that the port is published (`ports: ["3000:3000"]` in LAN-only mode).
+- **TV says "Could not reach that server":** check the URL from the TV's network (`/health` should answer `{"ok":true}`) and that the port is published (`docker-compose.lan.yml` does this).
 - **Library shows text placeholders instead of posters:** Expected in Community (`features.artwork: false`). Titles, years, and summaries can be edited manually from the phone app.
 - **Phone-local media will not play away from home:** Expected in Community (`features.relay: false`); phone and TV must share a local network for direct LAN streaming.
 

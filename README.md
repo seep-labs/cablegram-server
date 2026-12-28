@@ -23,16 +23,23 @@ The phone and TV apps are open source too, in [cablegram-apps](https://github.co
 
 ## Quick Start with Docker Compose
 
-1. Get the code and copy `.env.example` to `.env`:
+You need a computer with [Docker](https://docs.docker.com/get-started/get-docker/) 24 or later and Docker Compose v2, and the [Cablegram apps](https://github.com/seep-labs/cablegram-apps#get-the-apps) on your phone and TV.
+
+1. Get the code:
    ```bash
    git clone https://github.com/seep-labs/cablegram-server && cd cablegram-server
-   cp .env.example .env
    ```
-   In `.env`, set `CABLEGRAM_DOMAIN` and `PUBLIC_BASE_URL` to your own domain, then start the server:
-   ```bash
-   docker compose up -d
-   ```
-   No domain? Follow [LAN-only HTTP](docs/self-hosting.md#option-b-lan-only-http) instead.
+   Then start the server in one of two ways:
+
+   - **On your home network only** (no domain needed):
+     ```bash
+     docker compose -f docker-compose.lan.yml up -d
+     ```
+     Your server URL is `http://<IP address of this computer>:3000`, for example `http://192.168.1.20:3000`.
+   - **With your own domain and HTTPS:** run `cp .env.example .env`, set `CABLEGRAM_DOMAIN` and `PUBLIC_BASE_URL` in `.env` to your domain, then:
+     ```bash
+     docker compose up -d
+     ```
 2. View the first-start setup code printed in the server logs:
    ```bash
    docker compose logs cablegram

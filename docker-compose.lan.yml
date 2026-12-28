@@ -1,0 +1,15 @@
+# LAN-only server over plain HTTP: no domain, no Caddy, port 3000 open on your home network.
+# Start it with: docker compose -f docker-compose.lan.yml up -d
+services:
+  cablegram:
+    extends:
+      file: docker-compose.yml
+      service: cablegram
+    environment:
+      REQUIRE_TLS: "false"
+      TRUST_PROXY: "false"
+    ports:
+      - "3000:3000"
+
+volumes:
+  cablegram_data:

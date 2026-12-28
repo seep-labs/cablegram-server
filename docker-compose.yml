@@ -19,9 +19,7 @@ services:
       TELEGRAM_API_HASH: "${TELEGRAM_API_HASH:-}"
     volumes:
       - cablegram_data:/data
-    # For LAN-only HTTP without a reverse proxy, uncomment ports below:
-    # ports:
-    #   - "3000:3000"
+    # For LAN-only HTTP without a reverse proxy, use docker-compose.lan.yml instead.
 
   caddy:
     image: caddy:2-alpine
