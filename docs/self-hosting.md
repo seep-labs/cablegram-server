@@ -48,6 +48,8 @@ Community excludes hosted-only plugins:
 
 ## 4. Installation
 
+The image `ghcr.io/seep-labs/cablegram-server` is published for `linux/amd64` and `linux/arm64` with each release. Compose downloads it. To build from source instead, run `docker compose up -d --build`.
+
 ### Option A: Docker Compose with Caddy (HTTPS)
 
 1. Copy `docker-compose.yml` and `.env.example` (as `.env`).
@@ -128,7 +130,12 @@ On first start, if `JWT_SECRET` and `PIN_PEPPER` are not provided in the environ
   ```
   Also back up `/data/secrets.json` alongside your database snapshot.
 - **Restore:** Stop the container, extract the snapshot archive into `/data` (preserving `secrets.json`), and start the container.
-- **Upgrades:** Database migrations are forward-only (`schema_migrations(id, module, version)`). Always take a backup before upgrading. The server refuses to start if `/data` was migrated by a newer schema version than the binary knows.
+- **Upgrades:** After a backup, get the new Compose file and image, then restart:
+  ```bash
+  git pull
+  docker compose up -d
+  ```
+  Database migrations are forward-only (`schema_migrations(id, module, version)`). Always take a backup before upgrading. The server refuses to start if `/data` was migrated by a newer schema version than the binary knows.
 - **Lost All Devices (Recovery):** Mint a new 6-digit setup code over the UNIX socket without restarting the server:
   ```bash
   docker compose exec cablegram node dist/apps/community/src/index.js setup-code

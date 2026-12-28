@@ -1,7 +1,9 @@
 services:
   cablegram:
+    # Pulls the published image. If it can't be pulled, or with "docker compose up --build", it is built from this folder.
     build: .
-    image: ghcr.io/cablegram/cablegram-server:0.2.0
+    pull_policy: missing
+    image: ghcr.io/seep-labs/cablegram-server:0.2.0
     restart: unless-stopped
     environment:
       PORT: "3000"
