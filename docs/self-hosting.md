@@ -100,6 +100,7 @@ On first start, if `JWT_SECRET` and `PIN_PEPPER` are not provided in the environ
    ```bash
    docker compose logs cablegram
    ```
+   If the logs show more than one code, use the last one. A restart before setup replaces the code.
 2. Open the Cablegram phone app or Web Remote, choose **Join a server**, enter your server URL, and enter the 6-digit setup code (`POST /api/auth/setup/claim`).
 3. Your phone becomes the first device and creates the household and default profile.
 

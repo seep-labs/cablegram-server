@@ -44,6 +44,7 @@ You need a computer with [Docker](https://docs.docker.com/get-started/get-docker
    ```bash
    docker compose logs cablegram
    ```
+   If the logs show more than one code, use the last one. A restart before setup replaces the code.
 3. In the Cablegram phone app, choose **Join a server**, enter your server URL and the 6-digit setup code.
 4. On the TV's **Pair this TV** screen, choose **Use your own server**, enter the same URL, then pair it from the phone with the PIN shown.
 
