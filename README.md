@@ -6,6 +6,12 @@
 
 Cablegram Community is the open-source, self-hosted control-plane server for Cablegram households. It lets your phone and TV pair, manage profiles and profile locks, sync your video catalog, play videos directly over your home LAN or from your own Telegram channel, and use your phone as a TV remote.
 
+<p align="center">
+  <a href="https://github.com/seep-labs/cablegram-apps"><img src="https://raw.githubusercontent.com/seep-labs/cablegram-apps/main/docs/screenshots/hero.png" width="800" alt="Cablegram: the TV library and the phone remote"></a>
+</p>
+
+The phone and TV apps are open source too, in [cablegram-apps](https://github.com/seep-labs/cablegram-apps). If Cablegram is useful to you, a ⭐ on either repository helps other people find it.
+
 ## What Is Included in Community
 
 - **Device-based sign-in:** First-start setup code for your first phone, and existing-phone approval for additional phones (no email server or OAuth setup required).
@@ -17,11 +23,16 @@ Cablegram Community is the open-source, self-hosted control-plane server for Cab
 
 ## Quick Start with Docker Compose
 
-1. Copy `.env.example` to `.env` and adjust `PUBLIC_BASE_URL` (and `CABLEGRAM_DOMAIN` if using HTTPS):
+1. Get the code and copy `.env.example` to `.env`:
    ```bash
+   git clone https://github.com/seep-labs/cablegram-server && cd cablegram-server
    cp .env.example .env
+   ```
+   In `.env`, set `CABLEGRAM_DOMAIN` and `PUBLIC_BASE_URL` to your own domain, then start the server:
+   ```bash
    docker compose up -d
    ```
+   No domain? Follow [LAN-only HTTP](docs/self-hosting.md#option-b-lan-only-http) instead.
 2. View the first-start setup code printed in the server logs:
    ```bash
    docker compose logs cablegram
